@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Data Compression Quest</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load React -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <!-- Load Babel to process JSX in the browser -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        /* Custom styles for animations */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fadeIn {
+            animation: fadeIn 0.5s ease-out;
+        }
+        /* Style for buttons to prevent text selection */
+        .select-none {
+            user-select: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 font-sans antialiased">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- ICON MAPPING (Simplified SVG Components from Lucide) ---
+        const Icon = ({ children, className = "w-6 h-6", color = "currentColor" }) => (
+            <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                viewBox="0 0 24 24" 
+                fill="none" 
+                stroke={color} 
+                strokeWidth="2" 
+                strokeLinecap="round" 
+                strokeLinejoin="round" 
+                className={className}
+            >
+                {children}
+            </svg>
+        );
+
+        const Play = (props) => <Icon {...props}><path d="M5 3l14 9-14 9V3z"/></Icon>;
+        const ArrowRight = (props) => <Icon {...props}><path d="M5 12h14M12 5l7 7-7 7"/></Icon>;
+        const Check = (props) => <Icon {...props}><path d="M20 6L9 17l-5-5"/></Icon>;
+        const X = (props) => <Icon {...props}><path d="M18 6L6 18M6 6l12 12"/></Icon>;
+        // Keeping RefreshCw just in case, but it's no longer used on the end screen button
+        const RefreshCw = (props) => <Icon {...props}><path d="M21 2v6h-6M3 22v-6h6M3.5 14a8 8 0 0113.6-5.8M20.5 10a8 8 0 01-13.6 5.8"/></Icon>;
+        const Cpu = (props) => <Icon {...props}><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></Icon>;
+        const Database = (props) => <Icon {...props}><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></Icon>;
+        const TreeDeciduous = (props) => <Icon {...props}><path d="M18 21v-3.5l-2-2-1.5 1.5-1.5-1.5-2 2L6 17.5V21"/><path d="M3 15l2-2.5 1.5 1.5 1.5-1.5 2 2 1.5-1.5 1.5 1.5 2-2.5 2 2.5 1.5-1.5L21 15"/></Icon>;
+        const FileText = (props) => <Icon {...props}><path d="M15 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V7z"/><path d="M14 2v4a2 2 0 002 2h4"/></Icon>;
+
+
+        // --- GAME DATA & ASSETS ---
+        
+        const LEVELS = [
+          {
+            id: 'intro',
+            type: 'info',
+            title: 'Mission Briefing',
+            content: (
+              <div className="space-y-4">
+                <p className="text-lg">Welcome, Data Detective.</p>
+                <p>
+                  We have a problem. The internet is full! We need to send messages, photos, and videos, 
+                  but they are too big. Your mission is to master <strong>Algorithmic Thinking</strong> and <strong>Compression</strong>.
+                </p>
+                <p>
+                  Compression is like squishing a big box into a smaller one. 
+                  There are two types:
+                </p>
+                <ul className="list-disc list-inside bg-slate-800 p-4 rounded-lg text-left">
+                  <li><strong>Lossy:</strong> Squishing it so hard some items break (quality is lost, e.g., low-res photos).</li>
+                  <li><strong>Lossless:</strong> Packing it perfectly so nothing is lost (e.g., text documents).</li>
+                </ul>
+              </div>
+            ),
+            icon: <Database className="w-12 h-12 text-blue-400" />
+          },
+          // TASK 1: Compression Quiz (3 Questions)
+          {
+            id: 'game1_quiz_compression', 
+            type: 'game_quiz', 
+            title: 'Compression Type Check',
+            instruction: "Identify the correct compression type for each scenario. (3 Questions)",
+            baseScore: 100,
+            questions: [
+                {
+                    q: "Saving a high-resolution photo as a JPEG file is an example of which compression type?",
+                    options: ["Lossy Compression", "Lossless Compression"],
+                    correct: "Lossy Compression",
+                    explanation: "Correct! JPEG loses tiny details to achieve a much smaller file size."
+                },
+                {
+                    q: "Compressing a large text document into a ZIP file is an example of which compression type?",
+                    options: ["Lossy Compression", "Lossless Compression"],
+                    correct: "Lossless Compression",
+                    explanation: "Correct! ZIP compression guarantees that the restored document is exactly the same as the original."
+                },
+                {
+                    q: "Which compression method is best suited for streaming video over the internet (where speed is critical)?",
+                    options: ["Lossless Compression (Too slow)", "Lossy Compression (Faster loading)"],
+                    correct: "Lossy Compression (Faster loading)",
+                    explanation: "Correct! Streaming prefers speed over perfect quality, making Lossy compression ideal."
+                },
+            ]
+          },
+          // NEW INFO: Need for Efficiency (from slides)
+          {
+            id: 'info_efficiency',
+            type: 'info',
+            title: 'The Need for Efficiency',
+            content: (
+              <div className="space-y-4">
+                <p>
+                    Imagine trying to communicate using only blinks, like a person with locked-in syndrome. 
+                    If the letters are in alphabetical order (A, B, C... Z), finding 'Z' requires 26 blinks!
+                </p>
+                <p>
+                    This is why we need **Frequency Analysis**. By putting the most common letters first, we minimize the time (or bits) needed to find them.
+                </p>
+              </div>
+            ),
+            icon: <FileText className="w-12 h-12 text-yellow-400" />
+          },
+          // TASK 2: Frequency Sorter (5 Questions)
+          {
+            id: 'game2_frequency',
+            type: 'game_sort',
+            title: 'Frequency Sorter',
+            instruction: "Sort these letters based on how often they appear in English. Click the correct bucket! (5 Questions)",
+            items: [
+              { letter: 'E', category: 'high' },
+              { letter: 'Z', category: 'low' },
+              { letter: 'T', category: 'high' },
+              { letter: 'Q', category: 'low' },
+              { letter: 'A', category: 'high' },
+            ]
+          },
+          // INFO: Binary Tree
+          {
+            id: 'info_tree',
+            type: 'info',
+            title: 'The Binary Tree: Huffman Coding',
+            content: (
+              <div className="space-y-4">
+                <p>
+                  To use these frequencies efficiently, we use a <strong>Binary Tree</strong> (a form of Huffman Coding).
+                </p>
+                <p>
+                  This structure lets us use short codes (like '0' or '1') for common letters and longer codes (like '00' or '11') for less common ones. This minimizes the total number of bits (0s and 1s) needed to store a message.
+                </p>
+                <p>
+                  **Rule:** A path of 0s (LEFT) and 1s (RIGHT) leads directly to a unique letter.
+                </p>
+              </div>
+            ),
+            icon: <TreeDeciduous className="w-12 h-12 text-green-400" />
+          },
+          // TASK 3: Binary Tree Encoding (1 Question)
+          {
+            id: 'game3_tree_encode', 
+            type: 'game_tree_encode',
+            title: 'Binary Encoder: Encode "BOOK"',
+            instruction: "Use the tree provided below to find the code for each letter in 'BOOK'. Type the complete binary code (0s and 1s) without spaces. (1 Question)",
+            word: 'BOOK', 
+            correctCode: '001101' // B=00, O=1, O=1, K=01
+          },
+          // NEW INFO: ASCII vs Tree (from slides)
+          {
+            id: 'info_ascii',
+            type: 'info',
+            title: 'ASCII vs. Huffman Efficiency',
+            content: (
+              <div className="space-y-4">
+                <p>
+                  **Standard ASCII** is a fixed-length code: Every single letter, number, or symbol requires exactly **8 bits** (0s or 1s).
+                </p>
+                <p>
+                  **Huffman/Binary Tree** uses a variable-length code: Common letters use fewer bits (like 1 or 2) and rare letters use more bits (like 4 or 5).
+                </p>
+                <p>
+                  For a long message, the Binary Tree method is drastically more efficient because it prioritizes the letters we use the most!
+                </p>
+              </div>
+            ),
+            icon: <Cpu className="w-12 h-12 text-purple-400" />
+          },
+          // TASK 4: Tree Decoding (6 Questions)
+          {
+            id: 'game3_tree_traversal',
+            type: 'game_tree_traversal',
+            title: 'Tree Decoder: Decode Signals',
+            instruction: "Use the Binary Tree below to decode these signals. Start at the top circle for each code. 0 = Left, 1 = Right. (6 Questions)",
+            questions: [
+              { code: "00", answer: "B", hint: "Hint: 00 is Left, Left." },
+              { code: "11", answer: "R", hint: "Hint: 11 is Right, Right." },
+              { code: "01", answer: "K", hint: "Hint: 01 is Left, Right." },
+              { code: "10", answer: "P", hint: "Hint: 10 is Right, Left." },
+              { code: "0", answer: "E", hint: "Hint: E is the left node from the root. It only needs 1 bit!" },
+              { code: "1", answer: "O", hint: "Hint: O is the right node from the root. It only needs 1 bit!" }
+            ]
+          },
+          // FINAL TASK: Bit Calculation Quiz (3 Questions - Last one changed)
+          {
+            id: 'game4_calc',
+            type: 'game_quiz',
+            title: 'The Final Calculation',
+            instruction: "Let's prove the efficiency. Standard ASCII uses 8 bits per letter. (3 Questions)",
+            baseScore: 100,
+            questions: [
+              {
+                q: "How many bits does ASCII need to store the word 'HAPPY' (5 letters)?",
+                options: ["5 bits", "20 bits", "40 bits", "10 bits"],
+                correct: "40 bits",
+                explanation: "Correct! 5 letters × 8 bits each = 40 bits."
+              },
+              {
+                q: "If a Binary Tree uses an average of 3 bits per letter for 'HAPPY', how many bits total?",
+                options: ["15 bits", "40 bits", "100 bits", "3 bits"],
+                correct: "15 bits",
+                explanation: "Exactly! 5 letters × 3 bits = 15 bits. Much smaller than 40!"
+              },
+               {
+                q: "If the word 'BIT' takes 24 bits (ASCII) and only 6 bits (Binary Tree), what is the total number of bits saved?",
+                options: ["10 bits", "18 bits", "30 bits", "24 bits"],
+                correct: "18 bits",
+                explanation: "Correct! 24 bits (ASCII) - 6 bits (Binary Tree) = 18 bits saved."
+              }
+            ]
+          }
+        ];
+
+        // --- COMPONENTS ---
+
+        const Button = ({ onClick, children, className = "", disabled = false }) => (
+          <button
+            onClick={onClick}
+            disabled={disabled}
+            className={`select-none px-6 py-3 rounded-lg font-bold transition-all transform hover:scale-105 active:scale-95 shadow-lg ${
+              disabled ? 'opacity-50 cursor-not-allowed bg-gray-600' : 'bg-blue-600 hover:bg-blue-500 text-white'
+            } ${className}`}
+          >
+            {children}
+          </button>
+        );
+
+        const ProgressBar = ({ current, total, score }) => (
+          <div className="w-full bg-slate-900 p-4 flex justify-between items-center border-b border-slate-700">
+            <div className="flex items-center gap-2">
+              <div className="text-sm font-mono text-blue-400">Level {current + 1}/{total}</div>
+              <div className="w-32 h-2 bg-slate-700 rounded-full overflow-hidden">
+                <div 
+                  className="h-full bg-blue-500 transition-all duration-500" 
+                  style={{ width: `${((current + 1) / total) * 100}%` }}
+                />
+              </div>
+            </div>
+            <div className="font-mono font-bold text-yellow-400 text-lg">Score: {score}</div>
+          </div>
+        );
+        
+        // --- SCORING HELPER ---
+        const calculateDecayScore = (baseScore, errorCount, penaltyPerError = 20) => {
+            return Math.max(baseScore - errorCount * penaltyPerError, 0); // Score cannot go below 0
+        };
+
+        // --- BINARY TREE SVG COMPONENT (Shared by Encoder & Decoder) ---
+        const BinaryTreeSVG = () => (
+            <svg className="w-full h-full" viewBox="0 0 400 250">
+                {/* Lines (Paths) */}
+                <line x1="200" y1="40" x2="100" y2="120" stroke="white" strokeWidth="3" className="transition-all duration-500"/>
+                <line x1="200" y1="40" x2="300" y2="120" stroke="white" strokeWidth="3" className="transition-all duration-500"/>
+                <line x1="100" y1="120" x2="50" y2="200" stroke="white" strokeWidth="3" className="transition-all duration-500"/>
+                <line x1="100" y1="120" x2="150" y2="200" stroke="white" strokeWidth="3" className="transition-all duration-500"/>
+                <line x1="300" y1="120" x2="250" y2="200" stroke="white" strokeWidth="3" className="transition-all duration-500"/>
+                <line x1="300" y1="120" x2="350" y2="200" stroke="white" strokeWidth="3" className="transition-all duration-500"/>
+
+                {/* Code Labels (0 and 1) */}
+                <text x="130" y="70" fill="#94a3b8" fontSize="14" fontWeight="bold">0</text>
+                <text x="270" y="70" fill="#94a3b8" fontSize="14" fontWeight="bold">1</text>
+                <text x="60" y="150" fill="#94a3b8" fontSize="14">0</text>
+                <text x="140" y="150" fill="#94a3b8" fontSize="14">1</text>
+                <text x="260" y="150" fill="#94a3b8" fontSize="14">0</text>
+                <text x="340" y="150" fill="#94a3b8" fontSize="14">1</text>
+
+                {/* Nodes */}
+                <circle cx="200" cy="40" r="20" fill="#3b82f6" />
+                <text x="200" y="45" textAnchor="middle" fill="white" fontSize="12">ROOT</text>
+
+                {/* E and O are intermediary nodes in this simplified structure, but also terminal in the code set (e.g., E=0, B=00). High frequency letters are higher up. */}
+                <circle cx="100" cy="120" r="20" fill="#1e293b" stroke="white" strokeWidth="2" />
+                <text x="100" y="125" textAnchor="middle" fill="white" fontWeight="bold">E (0)</text> 
+
+                <circle cx="300" cy="120" r="20" fill="#1e293b" stroke="white" strokeWidth="2" />
+                <text x="300" y="125" textAnchor="middle" fill="white" fontWeight="bold">O (1)</text>
+
+                {/* Leaves (Answer Nodes) */}
+                <circle cx="50" cy="200" r="18" fill="#0f172a" stroke="white" />
+                <text x="50" y="205" textAnchor="middle" fill="white" fontWeight="bold">B</text>
+
+                <circle cx="150" cy="200" r="18" fill="#0f172a" stroke="white" />
+                <text x="150" y="205" textAnchor="middle" fill="white" fontWeight="bold">K</text>
+
+                <circle cx="250" cy="200" r="18" fill="#0f172a" stroke="white" />
+                <text x="250" y="205" textAnchor="middle" fill="white" fontWeight="bold">P</text>
+
+                <circle cx="350" cy="200" r="18" fill="#0f172a" stroke="white" />
+                <text x="350" y="205" textAnchor="middle" fill="white" fontWeight="bold">R</text>
+            </svg>
+        );
+        
+        // --- LEVEL TYPE: QUIZ (Used for Compression, Calc) ---
+        const QuizGame = ({ questions, onComplete, baseScore = 100 }) => {
+          const [idx, setIdx] = useState(0);
+          const [status, setStatus] = useState('waiting'); // waiting, correct, incorrect
+          const [errorCount, setErrorCount] = useState(0); // Track total errors
+          const penalty = 20;
+
+          if (idx >= questions.length) {
+            const finalScore = calculateDecayScore(baseScore, errorCount, penalty);
+            setTimeout(() => onComplete(finalScore), 500);
+            return <div className="text-2xl text-green-400">Section Complete! (+{finalScore} Points)</div>;
+          }
+
+          const current = questions[idx];
+
+          const handleOption = (opt) => {
+            if (status !== 'waiting') return; 
+
+            if (opt === current.correct) {
+              setStatus('correct');
+            } else {
+              setStatus('incorrect');
+              setErrorCount(prev => prev + 1); 
+            }
+          };
+
+          const nextQ = () => {
+            setStatus('waiting');
+            setIdx(prev => prev + 1);
+          };
+          
+          const currentScore = calculateDecayScore(baseScore, errorCount, penalty);
+
+          return (
+            <div className="w-full max-w-2xl bg-slate-800 p-6 rounded-xl border border-slate-700 animate-fadeIn">
+              <h3 className="text-xl font-bold mb-6 text-white">{current.q}</h3>
+              
+              {status === 'waiting' ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {current.options.map(opt => (
+                    <button
+                      key={opt}
+                      onClick={() => handleOption(opt)}
+                      className="p-4 bg-slate-700 hover:bg-slate-600 rounded-lg text-left transition-colors font-mono"
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className={`p-6 rounded-lg text-center ${status === 'correct' ? 'bg-green-900/50' : 'bg-red-900/50'}`}>
+                  <div className="text-2xl mb-2">
+                    {status === 'correct' ? '✅ Correct!' : '❌ Try Again'}
+                  </div>
+                  <p className="mb-4 text-slate-200">{status === 'correct' ? current.explanation : "Try again! Read the question and options carefully."}</p>
+                  {status === 'correct' ? (
+                    <Button onClick={nextQ} className="bg-green-600 hover:bg-green-500">Next Question</Button>
+                  ) : (
+                     <Button onClick={() => setStatus('waiting')} className="bg-red-600 hover:bg-red-500">Retry</Button>
+                  )}
+                  {status === 'incorrect' && (
+                     <div className="mt-2 text-sm text-red-400">Errors made: {errorCount}. Current Score: {currentScore} points.</div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        };
+        
+        // --- LEVEL TYPE: FREQUENCY SORT (Decaying Score) ---
+        const SortGame = ({ items, onComplete }) => {
+          const [currentIndex, setCurrentIndex] = useState(0);
+          const [feedback, setFeedback] = useState(null);
+          const [errorCount, setErrorCount] = useState(0); // Track total errors
+          const baseScore = 100;
+          const penalty = 20; 
+
+          if (currentIndex >= items.length) {
+            const finalScore = calculateDecayScore(baseScore, errorCount, penalty);
+            setTimeout(() => onComplete(finalScore), 500); 
+            return <div className="text-2xl font-bold animate-bounce text-green-400">Sorting Complete! (+{finalScore} Points)</div>;
+          }
+
+          const currentItem = items[currentIndex];
+
+          const handleGuess = (guess) => {
+            if (feedback && feedback.correct) return; 
+
+            if (guess === currentItem.category) {
+              setFeedback({ correct: true, text: "Correct! Common letters get shorter codes, saving bits." });
+              setTimeout(() => {
+                setFeedback(null);
+                setCurrentIndex(prev => prev + 1);
+              }, 1200);
+            } else {
+              setErrorCount(prev => prev + 1); 
+              setFeedback({ 
+                correct: false, 
+                text: currentItem.category === 'high' 
+                  ? `Not quite! '${currentItem.letter}' is very common. Try again!` 
+                  : `Not quite! '${currentItem.letter}' is rare. Try again!` 
+              });
+            }
+          };
+
+          const currentScore = calculateDecayScore(baseScore, errorCount, penalty);
+
+          return (
+            <div className="flex flex-col items-center gap-8 w-full max-w-md animate-fadeIn">
+              <div className="bg-slate-800 p-8 rounded-2xl border-2 border-slate-600 w-full text-center relative overflow-hidden">
+                <div className="text-6xl font-black text-white mb-2">{currentItem.letter}</div>
+                <div className="text-slate-400">Where does this letter belong?</div>
+                
+                {feedback && (
+                  <div className={`absolute inset-0 flex items-center justify-center bg-opacity-90 backdrop-blur-sm transition-all duration-300 ${feedback.correct ? 'bg-green-900' : 'bg-red-900'}`}>
+                     <div className="text-white font-bold px-4 text-center">
+                        {feedback.correct ? <Check className="w-12 h-12 mx-auto mb-2"/> : <X className="w-12 h-12 mx-auto mb-2"/>}
+                        {feedback.text}
+                     </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 w-full">
+                <button 
+                  onClick={() => handleGuess('high')}
+                  disabled={feedback && feedback.correct}
+                  className="select-none bg-green-700 hover:bg-green-600 p-6 rounded-xl text-white font-bold shadow-lg border-b-4 border-green-900 active:border-b-0 active:translate-y-1 transition-all"
+                >
+                  High Frequency
+                  <span className="block text-xs font-normal opacity-70 mt-1">(Common)</span>
+                </button>
+                <button 
+                  onClick={() => handleGuess('low')}
+                  disabled={feedback && feedback.correct}
+                  className="select-none bg-red-700 hover:bg-red-600 p-6 rounded-xl text-white font-bold shadow-lg border-b-4 border-red-900 active:border-b-0 active:translate-y-1 transition-all"
+                >
+                  Low Frequency
+                  <span className="block text-xs font-normal opacity-70 mt-1">(Rare)</span>
+                </button>
+              </div>
+              <div className="text-sm text-slate-400">
+                Errors: {errorCount}. Current score: {currentScore} points.
+              </div>
+            </div>
+          );
+        };
+
+        // --- LEVEL TYPE: TREE ENCODE (New Task with Decaying Score) ---
+        const TreeEncodeGame = ({ word, correctCode, onComplete }) => {
+            const [input, setInput] = useState('');
+            const [feedback, setFeedback] = useState(null);
+            const [errorCount, setErrorCount] = useState(0);
+            const baseScore = 150;
+            const penalty = 30;
+            const currentScore = calculateDecayScore(baseScore, errorCount, penalty);
+
+            const handleCheck = () => {
+                if (feedback && feedback.correct) return;
+                
+                // Trim and uppercase input for comparison
+                if (input.trim().toUpperCase() === correctCode) {
+                    const finalScore = calculateDecayScore(baseScore, errorCount, penalty);
+                    setFeedback({ correct: true, text: `✅ SUCCESS! The code is ${correctCode}. (+${finalScore} Points)` });
+                    setTimeout(() => onComplete(finalScore), 1500);
+                } else {
+                    setErrorCount(prev => prev + 1);
+                    setFeedback({ 
+                        correct: false, 
+                        text: `❌ Incorrect. The code you entered is wrong. Follow the path for each letter (${word.split('').join(', ')}) on the tree.` 
+                    });
+                }
+            };
+
+            return (
+                <div className="flex flex-col items-center gap-8 w-full max-w-xl animate-fadeIn">
+                    <div className="text-center bg-slate-800 p-6 rounded-xl border border-blue-600 w-full">
+                        <p className="text-xl mb-4 text-slate-300">Encode the word:</p>
+                        <div className="text-6xl font-black text-yellow-400 tracking-widest">{word}</div>
+                    </div>
+                    
+                    <div className="relative w-full max-w-lg h-64 bg-slate-700 rounded-xl mb-6 border border-slate-600 overflow-hidden shadow-inner">
+                        <BinaryTreeSVG /> 
+                    </div>
+
+                    <div className="w-full space-y-4">
+                        <input
+                            type="text"
+                            value={input}
+                            onChange={(e) => setInput(e.target.value.replace(/[^01]/g, ''))} // Only allow 0s and 1s
+                            // FIXED: Changed placeholder example to generic binary sequence
+                            placeholder="Enter the complete binary code (e.g., 101100)"
+                            className="w-full p-4 rounded-lg bg-slate-900 text-white font-mono text-xl border border-slate-700 focus:outline-none focus:border-blue-500"
+                        />
+                        <Button onClick={handleCheck} className="w-full text-xl py-3" disabled={input.length === 0 || (feedback && feedback.correct)}>
+                            Check Code
+                        </Button>
+                    </div>
+
+                    {feedback && (
+                        <div className={`p-4 rounded-lg font-bold w-full text-center transition-colors ${feedback.correct ? "text-green-400 bg-green-900/30" : "text-yellow-400 bg-yellow-900/30"}`}>
+                          {feedback.text}
+                          <div className="mt-2 text-sm text-red-400">Errors made: {errorCount}. Current Score: {currentScore} points.</div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // --- LEVEL TYPE: TREE TRAVERSAL (Decaying Score) ---
+        const TreeGame = ({ questions, onComplete }) => {
+          const [qIndex, setQIndex] = useState(0);
+          const [feedback, setFeedback] = useState("");
+          const [errorCount, setErrorCount] = useState(0); // Track total errors
+          const baseScore = 150;
+          const penalty = 20; 
+          
+          if (qIndex >= questions.length) {
+            const finalScore = calculateDecayScore(baseScore, errorCount, penalty);
+            setTimeout(() => onComplete(finalScore), 1000);
+            return <div className="text-2xl font-bold text-green-400">Decoding Complete! (+{finalScore} Points)</div>;
+          }
+
+          const currentQ = questions[qIndex];
+
+          const handleSubmit = (val) => {
+            if (feedback.includes("Correct")) return; // Prevent double click after correct answer
+
+            if (val === currentQ.answer) {
+              setFeedback("✅ Correct! Code decoded.");
+              setTimeout(() => {
+                setQIndex(prev => prev + 1);
+                setFeedback("");
+              }, 1500);
+            } else {
+              setErrorCount(prev => prev + 1); // Increment error count on wrong guess
+              setFeedback(`❌ Incorrect. ${currentQ.hint}`);
+            }
+          };
+          
+          const currentScore = calculateDecayScore(baseScore, errorCount, penalty);
+
+          // Simplified visual tree representation
+          return (
+            <div className="flex flex-col items-center w-full animate-fadeIn">
+              <div className="mb-6 text-center">
+                <div className="text-xl mb-2 text-slate-300">Decode this binary signal (0=LEFT, 1=RIGHT):</div>
+                <div className="text-4xl font-mono font-bold text-yellow-400 tracking-widest bg-slate-800 px-6 py-2 rounded-lg inline-block">
+                  {currentQ.code}
+                </div>
+              </div>
+
+              {/* VISUAL TREE SVG (Minimal representation of the provided tree from slides) */}
+              <div className="relative w-full max-w-lg h-64 bg-slate-800 rounded-xl mb-6 border border-slate-600 overflow-hidden shadow-inner">
+                 <BinaryTreeSVG />
+              </div>
+
+              <div className="grid grid-cols-6 gap-4 w-full max-w-xl"> 
+                {/* FIXED: Changed button layout to ensure uniform size, using col-span-1 for all */}
+                {['B', 'K', 'P', 'R', 'E', 'O'].map((letter) => (
+                   <Button 
+                       key={letter} 
+                       onClick={() => handleSubmit(letter)} 
+                       className="bg-slate-700 hover:bg-slate-600 col-span-1"
+                   >
+                     {letter}
+                   </Button>
+                ))}
+              </div>
+              
+              {feedback && (
+                <div className={`mt-6 p-3 rounded-lg font-bold transition-colors ${feedback.includes("Correct") ? "text-green-400 bg-green-900/30" : "text-yellow-400 bg-yellow-900/30"}`}>
+                  {feedback}
+                  {!feedback.includes("Correct") && (
+                      <div className="mt-2 text-sm text-red-400">Errors made: {errorCount}. Current Score: {currentScore} points.</div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        // --- MAIN APP CONTAINER ---
+        const App = () => {
+          const [levelIndex, setLevelIndex] = useState(0);
+          const [score, setScore] = useState(0);
+          const [gameState, setGameState] = useState('start'); // start, playing, end
+
+          const currentLevel = LEVELS[levelIndex];
+
+          const handleNextLevel = (pointsToAdd = 0) => {
+            setScore(s => s + pointsToAdd);
+            if (levelIndex + 1 < LEVELS.length) {
+              setLevelIndex(l => l + 1);
+            } else {
+              setGameState('end');
+            }
+          };
+
+          const restartGame = () => {
+            setLevelIndex(0);
+            setScore(0);
+            setGameState('start');
+          };
+
+          // RENDER START SCREEN
+          if (gameState === 'start') {
+            return (
+              <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center p-4">
+                <div className="max-w-2xl w-full bg-slate-800 p-8 rounded-2xl shadow-2xl border-2 border-blue-500 text-center space-y-8 animate-fadeIn">
+                  <div className="flex justify-center mb-4">
+                     <Database className="w-24 h-24 text-blue-500 animate-pulse" />
+                  </div>
+                  <h1 className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-green-400">
+                    DATA COMPRESSION QUEST
+                  </h1>
+                  <p className="text-xl text-slate-300">
+                    Can you shrink the data before the hard drive overflows?
+                    Master algorithms, binary trees, and frequency analysis to save the day!
+                  </p>
+                  <Button onClick={() => setGameState('playing')} className="text-xl w-full py-4">
+                    START MISSION <Play className="inline ml-2 w-5 h-5"/>
+                  </Button>
+                </div>
+              </div>
+            );
+          }
+
+          // RENDER END SCREEN
+          if (gameState === 'end') {
+            return (
+              <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center p-4">
+                 <div className="max-w-md w-full bg-slate-800 p-8 rounded-2xl shadow-2xl border-2 border-green-500 text-center animate-fadeIn">
+                    <h2 className="text-4xl font-bold text-green-400 mb-4">Mission Complete!</h2>
+                    <div className="text-6xl font-black text-white mb-6">{score} pts</div>
+                    <p className="mb-8 text-slate-300">
+                      You are now a master of algorithmic thinking. You understand how efficient data storage works!
+                    </p>
+                    {/* FIXED BUTTON: Simple text button, no complex icon needed */}
+                    <Button onClick={restartGame} className="w-full bg-green-600 hover:bg-green-500">
+                      Play Again
+                    </Button>
+                 </div>
+              </div>
+            );
+          }
+
+          // RENDER GAMEPLAY
+          return (
+            <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col font-sans">
+              <ProgressBar current={levelIndex} total={LEVELS.length} score={score} />
+              
+              <main className="flex-1 flex flex-col items-center p-4 sm:p-8 max-w-5xl mx-auto w-full">
+                <div className="w-full flex items-center gap-4 mb-6">
+                   <div className="p-3 bg-slate-800 rounded-lg border border-slate-700">
+                      {currentLevel.icon || <FileText className="text-slate-400"/>}
+                   </div>
+                   <div>
+                     <h2 className="text-2xl sm:text-3xl font-bold text-white">{currentLevel.title}</h2>
+                     {currentLevel.instruction && (
+                       <p className="text-slate-400 mt-1">{currentLevel.instruction}</p>
+                     )}
+                   </div>
+                </div>
+
+                <div className="w-full bg-slate-900/50 flex-1 flex flex-col items-center justify-center min-h-[400px] py-8">
+                  {/* INFO CARD TYPE */}
+                  {currentLevel.type === 'info' && (
+                    <div className="bg-slate-800 p-8 rounded-xl shadow-xl max-w-2xl border border-slate-700 animate-fadeIn">
+                      <div className="text-slate-200 text-lg leading-relaxed mb-8">
+                        {currentLevel.content}
+                      </div>
+                      <div className="flex justify-end">
+                        {/* FIXED: Removed points from info sections */}
+                        <Button onClick={() => handleNextLevel(0)}>
+                          Next Section <ArrowRight className="inline ml-2"/>
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* GAME TYPES */}
+                  {currentLevel.type === 'game_quiz' && (
+                    <QuizGame questions={currentLevel.questions} onComplete={handleNextLevel} baseScore={currentLevel.baseScore || 100} />
+                  )}
+
+                  {currentLevel.type === 'game_sort' && (
+                    <SortGame items={currentLevel.items} onComplete={handleNextLevel} />
+                  )}
+
+                  {currentLevel.type === 'game_tree_encode' && (
+                    <TreeEncodeGame 
+                        word={currentLevel.word}
+                        correctCode={currentLevel.correctCode}
+                        onComplete={handleNextLevel} 
+                    />
+                  )}
+
+                  {currentLevel.type === 'game_tree_traversal' && (
+                    <TreeGame questions={currentLevel.questions} onComplete={handleNextLevel} />
+                  )}
+                </div>
+              </main>
+            </div>
+          );
+        };
+
+        // Render the main App component into the root div
+        ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+</body>
+</html>
